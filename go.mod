@@ -7,7 +7,7 @@ require (
 	github.com/digitorus/timestamp v0.0.0-20260914073129-b4b58b92aa51
 	github.com/miekg/pkcs11 v1.1.2
 	golang.org/x/term v0.46.0
-	software.sslmate.com/src/go-pkcs12 v0.7.3
+	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
 require (
