@@ -26,7 +26,7 @@ jobs:
           sudo usermod -a -G softhsm "$USER" || true
           ./scripts/softhsm-test.sh
       - run: go build -ldflags "-X main.version=${{ github.ref_name }}" ./cmd/eyazisma-imza
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: eyazisma-imza-${{ matrix.os }}
           path: |
@@ -37,7 +37,7 @@ jobs:
       - name: Intel build for macOS
         if: runner.os == 'macOS'
         run: GOARCH=amd64 CGO_ENABLED=1 go build -ldflags "-X main.version=${{ github.ref_name }}" -o eyazisma-imza-intel ./cmd/eyazisma-imza
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'
         with:
           name: eyazisma-imza-macos-intel
