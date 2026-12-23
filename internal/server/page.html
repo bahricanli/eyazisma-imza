@@ -49,7 +49,6 @@
         <dt>Konu</dt><dd id="s-subject"></dd>
         <dt>İşlem</dt><dd id="s-step"></dd>
         <dt>İmzalanacak</dt><dd id="s-filename"></dd>
-        <dt>Zaman damgası</dt><dd id="s-timestamp"></dd>
     </dl>
 
     {{if .AllowPFX}}
@@ -125,7 +124,6 @@
             $('s-subject').textContent = data.subject;
             $('s-step').textContent = data.step_label;
             $('s-filename').textContent = data.filename;
-            $('s-timestamp').textContent = data.timestamp ? 'Alınacak' : 'Tanımlı değil; imza zaman damgasız atılacak';
             show('step-sign');
             loadCards();
         }).catch(function (error) { notice(error.message, false); });
@@ -187,7 +185,7 @@
         ready.then(function () { return call('/api/sign', body); }).then(function (data) {
             $('pin').value = ''; $('password').value = ''; $('link').value = '';
             show('step-link');
-            var levels = { BES: 'zaman damgasız (BES)', T: 'zaman damgalı (T)', XL: 'uzun dönemli (XL)', A: 'arşiv (A)' };
+            var levels = { BES: 'BES (zaman damgasını portal ekler)', XL: 'uzun dönemli (XL)', A: 'arşiv (A)' };
             var text = data.message + ' İmzalayan: ' + data.signer + '. İmza düzeyi: ' + (levels[data.profile] || data.profile) + '.';
             notice(text + (data.complete ? ' Paket tamamlandı.' : ''), true);
         }).catch(function (error) { notice(error.message, false); }).then(updateCardState);

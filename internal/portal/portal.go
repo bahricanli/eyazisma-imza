@@ -25,21 +25,9 @@ type Session struct {
 	Content      string `json:"content"`
 	// Digest, when set, is the base64 SHA-256 digest of content the portal
 	// keeps; the signature is then detached and Content is empty.
-	Digest    string     `json:"digest"`
-	Profile   string     `json:"profile"`
-	Timestamp *Timestamp `json:"timestamp"`
-	ExpiresAt string     `json:"expires_at"`
-}
-
-// Timestamp is the time-stamp account the portal lends for this signature.
-type Timestamp struct {
-	URL      string `json:"url"`
-	User     string `json:"user"`
-	Password string `json:"password"`
-	// Auth is "basic", "kamusm" or "none". When the portal leaves it empty the
-	// bridge picks Kamu SM's scheme for a Kamu SM address and basic
-	// authentication otherwise, as the portal does.
-	Auth string `json:"auth"`
+	Digest    string `json:"digest"`
+	Profile   string `json:"profile"`
+	ExpiresAt string `json:"expires_at"`
 }
 
 // Result is the portal's answer to a returned signature.

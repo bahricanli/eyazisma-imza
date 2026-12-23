@@ -1,5 +1,11 @@
 **Deneysel sürüm.** Gerçek e-imza kartıyla yalnız macOS'ta (AKİS kart, Intel derlemesi) denendi; Windows'ta kart erişimi hiç denenmedi.
 
+## Bu sürümde
+
+- Köprü yalnız **CAdES-BES** imzası atar. Zaman damgasını (T) ve uzun dönemli düzeyleri portal ekler; zaman damgası hesabı artık imzacının bilgisayarına verilmez. Portal T isterse BES atılır ve ulaşılan düzey `BES` olarak bildirilir. XL ve A istenirse imza atılmaz.
+- `--sign` için `--tsa` bayrağı kaldırıldı.
+- Eklentiler ve portal tarafında değişiklik gerekmez; portal, köprüden gelen BES imzaya zaman damgasını kendisi eklemelidir.
+
 ## Hangi dosya
 
 | Sistem | Dosya |

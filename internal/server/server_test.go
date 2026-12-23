@@ -28,7 +28,6 @@ const digest = `<?xml version="1.0" encoding="UTF-8"?><PaketOzeti Id="4F9E2E9B-F
 type fakePortal struct {
 	lock      sync.Mutex
 	profile   string
-	timestamp map[string]string
 	signature []byte
 	fetched   int
 	// detached makes the portal send only the digest of its content, as a KEP send does.
@@ -53,7 +52,7 @@ func (p *fakePortal) handler() http.Handler {
 		session := map[string]any{
 			"organization": "Örnek Derneği", "document_no": "06-061-115-2026-22", "subject": "Şenlik daveti",
 			"step": "signature", "step_label": "Elektronik imza", "filename": "PaketOzeti.xml",
-			"content": base64.StdEncoding.EncodeToString([]byte(digest)), "profile": p.profile, "timestamp": p.timestamp,
+			"content": base64.StdEncoding.EncodeToString([]byte(digest)), "profile": p.profile,
 		}
 		if p.detached {
 			sum := sha256.Sum256([]byte(digest))
@@ -98,7 +97,7 @@ type bridge struct {
 }
 
 func start(t *testing.T, allowPFX bool) *bridge {
-	return startWithEngine(t, allowPFX, engine.Native{AllowPrivateTimestamp: true})
+	return startWithEngine(t, allowPFX, engine.Native{})
 }
 
 func startWithEngine(t *testing.T, allowPFX bool, signer engine.Engine) *bridge {
@@ -178,7 +177,7 @@ func TestSigningThroughThePortal(t *testing.T) {
 	}
 
 	status, result = b.call("/api/session", map[string]string{"link": "  " + link + "\n"}, nil)
-	if status != http.StatusOK || result["trusted"] != true || result["document_no"] != "06-061-115-2026-22" || result["subject"] != "Şenlik daveti" || result["timestamp"] != false {
+	if status != http.StatusOK || result["trusted"] != true || result["document_no"] != "06-061-115-2026-22" || result["subject"] != "Şenlik daveti" {
 		t.Fatalf("oturum bilgisi: %d %v", status, result)
 	}
 
@@ -202,9 +201,10 @@ func TestSigningThroughThePortal(t *testing.T) {
 	}
 }
 
-func TestSignatureIsTimestampedWhenThePortalLendsAService(t *testing.T) {
-	service := testpki.TimestampService(t, "1234", "gizli")
-	fake := &fakePortal{profile: "T", timestamp: map[string]string{"url": service.URL, "user": "1234", "password": "gizli"}}
+// A portal that asks for level T gets a plain BES signature: the portal adds the
+// time stamp, so the time-stamp account never reaches the signer's computer.
+func TestPortalAskingForTGetsBESAndTheLevelIsReported(t *testing.T) {
+	fake := &fakePortal{profile: "T"}
 	portalServer := httptest.NewServer(fake.handler())
 	defer portalServer.Close()
 
@@ -212,30 +212,22 @@ func TestSignatureIsTimestampedWhenThePortalLendsAService(t *testing.T) {
 	link := portalServer.URL + "/imza/dogru"
 	b.call("/api/trust", map[string]string{"link": link}, nil)
 
-	if _, result := b.call("/api/session", map[string]string{"link": link}, nil); result["timestamp"] != true || result["profile"] != "T" {
-		t.Fatalf("oturum bilgisi: %v", result)
-	}
-
 	status, result := b.call("/api/sign", map[string]string{"link": link, "source": "pfx", "pfx": pfx(t), "password": "parola"}, nil)
-	if status != http.StatusOK || result["profile"] != "T" {
+	if status != http.StatusOK || result["profile"] != "BES" {
 		t.Fatalf("imza: %d %v", status, result)
 	}
 
 	parsed, err := pkcs7.Parse(fake.signature)
-	if err != nil || parsed.Verify() != nil || len(parsed.Signers[0].UnauthenticatedAttributes) != 1 {
-		t.Fatalf("portala giden imza zaman damgalı değil: %v", err)
+	if err != nil || parsed.Verify() != nil || len(parsed.Signers[0].UnauthenticatedAttributes) != 0 {
+		t.Fatalf("portala giden imza zaman damgasız BES değil: %v", err)
 	}
 }
 
 // A level that cannot be reached stops the signature: nothing weaker reaches the portal.
 func TestSignatureIsNotSentBelowTheLevelAsked(t *testing.T) {
-	service := testpki.TimestampService(t, "1234", "gizli")
-	account := map[string]string{"url": service.URL, "user": "1234", "password": "gizli"}
-
 	for name, fake := range map[string]*fakePortal{
-		"X Long":                {profile: "XL", timestamp: account},
-		"arşiv":                 {profile: "A", timestamp: account},
-		"zaman damgası hizmeti": {profile: "T"},
+		"X Long": {profile: "XL"},
+		"arşiv":  {profile: "A"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			portalServer := httptest.NewServer(fake.handler())
@@ -250,21 +242,6 @@ func TestSignatureIsNotSentBelowTheLevelAsked(t *testing.T) {
 				t.Fatalf("istenen düzeyin altında imza gönderildi: %d %v", status, result)
 			}
 		})
-	}
-}
-
-func TestSignatureIsNotSentWhenTheTimestampServiceFails(t *testing.T) {
-	fake := &fakePortal{profile: "T", timestamp: map[string]string{"url": "http://127.0.0.1:1/zd", "user": "1234", "password": "gizli"}}
-	portalServer := httptest.NewServer(fake.handler())
-	defer portalServer.Close()
-
-	b := start(t, true)
-	link := portalServer.URL + "/imza/dogru"
-	b.call("/api/trust", map[string]string{"link": link}, nil)
-
-	status, result := b.call("/api/sign", map[string]string{"link": link, "source": "pfx", "pfx": pfx(t), "password": "parola"}, nil)
-	if status != http.StatusUnprocessableEntity || !strings.Contains(result["message"].(string), "zaman damgası") || fake.signature != nil {
-		t.Fatalf("zaman damgası alınamadan imza gönderildi: %d %v", status, result)
 	}
 }
 
