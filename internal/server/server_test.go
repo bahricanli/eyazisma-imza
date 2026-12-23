@@ -98,7 +98,7 @@ type bridge struct {
 }
 
 func start(t *testing.T, allowPFX bool) *bridge {
-	return startWithEngine(t, allowPFX, engine.Native{})
+	return startWithEngine(t, allowPFX, engine.Native{AllowPrivateTimestamp: true})
 }
 
 func startWithEngine(t *testing.T, allowPFX bool, signer engine.Engine) *bridge {

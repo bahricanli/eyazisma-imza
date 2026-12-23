@@ -7,11 +7,13 @@ Dernek portalının yazışma modülü için **imza köprüsü**: imzacının bi
 | Ne | Durum |
 |---|---|
 | CAdES-BES imza (içerik imzanın içinde, `signing-certificate-v2` ile) | Var; OpenSSL ve ikinci bir CMS kütüphanesiyle doğrulanıyor |
-| Zaman damgalı imza (CAdES-T, RFC 3161) | Var; sınama zaman damgası hizmetiyle doğrulanıyor |
+| Zaman damgalı imza (CAdES-T, RFC 3161) | Var; sınama hizmetiyle ve gerçek bir hizmetle (TÜRKTRUST) denendi. Yanıt, gönderilen tek kullanımlık sayıyı (nonce), damga sunucusu sertifikasını, geçerli bir imzayı ve timeStamping kullanımını taşımıyorsa kabul edilmez. Sunucu sertifikasının güvenilir köke zinciri ve iptali burada denetlenmez; portal imzayı okurken denetler |
 | Akıllı kart / token (PKCS#11), RSA ve eliptik eğri | Var; yazılımsal token (SoftHSM) ile sınanıyor, gerçek kartla denenmedi |
 | Uzun dönemli imza (CAdES-X Long) ve arşiv imzası (CAdES-A) | **Yok.** e-Yazışma rehberi imzada X Long, mühürde A ister |
-| İmza ilkesi (profil) tanımlayıcısı | Yok |
-| Kamu SM zaman damgası hizmetinin kendine özgü kimlik doğrulaması | Yok; HTTP temel kimlik doğrulaması kullanan hizmetler desteklenir |
+| İmza ilkesi (profil) tanımlayıcısı | Kütüphane düzeyinde var (`cades.Policy`, EPES, PHP kütüphanesiyle bayt bayt aynı kodlama). Hiçbir ilkenin özeti gömülü değildir; özet resmî kaynaktan doğrulanıp çağıran tarafından verilmelidir. Portal protokolü henüz ilke taşımıyor, bu yüzden imzalar şimdilik ilkesiz atılıyor |
+| Kamu SM zaman damgası hizmetinin kendine özgü kimlik doğrulaması | Var (`identity` başlığı, PHP kütüphanesiyle aynı algoritma ve bayt bayt aynı çıktı); **gerçek Kamu SM hizmetinde denenmedi** |
+| Zaman damgası adresine karşı koruma | Adres portaldan gelir; çözümlendikten sonra genel olmayan (yerel, özel, bağlantı-yerel) adresler reddedilir, yönlendirmeler sınırlıdır ve denetlenir, vekil sunucu kullanılmaz. Kapalı ağdaki bir hizmet için `--tsa-ozel-adres` |
+| Özet algoritması | Yalnız SHA-256 (e-Yazışma imzalarında kullanılan); SHA-384/512 yok |
 
 Uygulama yalnız portalın istediği düzeyde imza atar. Portal uzun dönemli imza (XL, A) isterse ya da zaman damgalı imza için hizmet tanımlı değilse imza atılmaz ve hata gösterilir.
 
@@ -62,7 +64,8 @@ Seçenekler:
 | `--opensc` | Yalnız OpenSC ile tara ve imzala. `--cards-ui --opensc` ile belge/PIN olmadan kart desteğini kontrol et. OpenSC ayrıca kurulu olmalıdır; her kart desteklenmez. `--pkcs11` ile birlikte kullanılmaz. |
 | `--cards-ui` | Belge bağlantısı olmadan kart ve sertifikaları tarayıcıda gösterir; PIN kullanılmaz. Çalışan uygulama varsa `http://127.0.0.1:51515/cards` adresini açın veya `--port 51525` kullanın. |
 | `--cards` | Takılı kartları ve PIN'siz görünen sertifikaları listele |
-| `--sign <dosya>` | Portal olmadan bir dosyayı imzala (`--out`, `--tsa` ile) |
+| `--sign <dosya>` | Portal olmadan bir dosyayı imzala (`--out`, `--tsa` ile; bu yolda adresi siz verdiğiniz için genel olmayan adresler de açıktır) |
+| `--tsa-ozel-adres` | Portalın verdiği zaman damgası adresinin genel olmayan bir adreste (bu bilgisayar, kapalı ağ) olmasına izin ver |
 | `--config <dosya>` | Güvenilen portalların tutulduğu dosya |
 | `--pkcs11 <dosya>` | Akıllı kart sürücüsünün yolu; verilmezse bilinen yerler denenir (`EYAZISMA_IMZA_PKCS11` ile de verilebilir) |
 | `--pfx` | Sınama için sertifikanın dosyadan (PFX) yüklenmesine izin ver |
@@ -150,3 +153,11 @@ Eklenti yerel uygulamayı gerektiğinde başlatır ve mevcut imza/kart ekranın�
 PIN, özel anahtar ve PDF içeriği eklentiye aktarılmaz. Portal güven onayı ve
 imza işlemi yerel ekranda devam eder. Herhangi bir HTTPS portalının imza bağlantısı
 kabul edilir; her portal ilk kullanımda yerel ekranda onaylanır.
+
+## Portal protokolü: zaman damgası alanları
+
+Portalın oturum yanıtındaki `timestamp` nesnesi `url`, `user`, `password` ve isteğe bağlı `auth` (`basic`, `kamusm`, `none`) taşır. `auth` boşsa adres `kamusm` içeriyorsa Kamu SM düzeni, kullanıcı varsa temel kimlik doğrulama, yoksa kimlik doğrulaması yok seçilir (portalın kendi seçimiyle aynı).
+
+## Canlı zaman damgası testi
+
+`EYP_TSA_URL` (ve gerekirse `EYP_TSA_KULLANICI`, `EYP_TSA_PAROLA`, `EYP_TSA_KIMLIK` = `basic`/`kamusm`/`yok`) verilirse `go test ./internal/cades -run Live` gerçek hizmete bir özet gönderir. Kimlik bilgileri yalnız ortam değişkeninden okunur.

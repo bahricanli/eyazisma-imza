@@ -31,6 +31,8 @@ var (
 	oidSigningTime          = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 5}
 	oidSigningCertificateV2 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 2, 47}
 	oidSignatureTimeStamp   = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 2, 14}
+	oidSignaturePolicy      = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 2, 15}
+	oidSPQuriQualifier      = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 5, 1}
 	oidSHA256               = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 1}
 	oidSHA256WithRSA        = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 11}
 	oidECDSAWithSHA256      = asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}
@@ -47,6 +49,8 @@ type Options struct {
 	Chain []*x509.Certificate
 	// Timestamper, when set, raises the signature to level T.
 	Timestamper Timestamper
+	// Policy, when set, adds the signature-policy-identifier attribute (CAdES-EPES).
+	Policy *Policy
 	// Time is the claimed signing time; now when zero.
 	Time time.Time
 }
@@ -143,7 +147,7 @@ func sign(content, contentDigest []byte, certificate *x509.Certificate, signer c
 		signingTime = time.Now()
 	}
 
-	signedAttributes, err := signedAttributes(contentDigest, certificate, signingTime)
+	signedAttributes, err := signedAttributes(contentDigest, certificate, signingTime, options.Policy)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +209,7 @@ func sign(content, contentDigest []byte, certificate *x509.Certificate, signer c
 }
 
 // signedAttributes returns the content of the SET OF signed attributes.
-func signedAttributes(contentDigest []byte, certificate *x509.Certificate, signingTime time.Time) ([]byte, error) {
+func signedAttributes(contentDigest []byte, certificate *x509.Certificate, signingTime time.Time, policy *Policy) ([]byte, error) {
 	contentType, err := asn1.Marshal(oidData)
 	if err != nil {
 		return nil, err
@@ -234,12 +238,23 @@ func signedAttributes(contentDigest []byte, certificate *x509.Certificate, signi
 		return nil, err
 	}
 
-	return encodeAttributes([]attribute{
+	attributes := []attribute{
 		{Type: oidContentType, Values: []asn1.RawValue{{FullBytes: contentType}}},
 		{Type: oidMessageDigest, Values: []asn1.RawValue{{FullBytes: messageDigest}}},
 		{Type: oidSigningTime, Values: []asn1.RawValue{{FullBytes: encodedTime}}},
 		{Type: oidSigningCertificateV2, Values: []asn1.RawValue{{FullBytes: signingCertificate}}},
-	})
+	}
+
+	if policy != nil {
+		identifier, err := policy.der()
+		if err != nil {
+			return nil, err
+		}
+
+		attributes = append(attributes, attribute{Type: oidSignaturePolicy, Values: []asn1.RawValue{{FullBytes: identifier}}})
+	}
+
+	return encodeAttributes(attributes)
 }
 
 // encodeAttributes returns the attributes encoded one after the other in the

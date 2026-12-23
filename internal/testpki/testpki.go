@@ -59,15 +59,47 @@ func Certificate(t testing.TB, name string, elliptical bool, usages ...x509.ExtK
 	return certificate, key
 }
 
+// TimestampBehavior makes the test time-stamp service misbehave in one way.
+type TimestampBehavior struct {
+	// DropNonce leaves the nonce out of the token.
+	DropNonce bool
+	// WrongNonce answers with another nonce.
+	WrongNonce bool
+	// OmitCertificate leaves the authority's certificate out of the token.
+	OmitCertificate bool
+	// NoTimeStampingUsage signs with a certificate that is not for time stamping.
+	NoTimeStampingUsage bool
+	// Identity, when set, is the "identity" header the service wants instead of basic authentication.
+	WantIdentity bool
+}
+
 // TimestampService is an RFC 3161 service that stamps whatever it is asked.
 // When a user is given, it wants that user with HTTP basic authentication.
 func TimestampService(t testing.TB, user, password string) *httptest.Server {
 	t.Helper()
 
-	certificate, key := Certificate(t, "Sınama Zaman Damgası", false, x509.ExtKeyUsageTimeStamping)
+	return TimestampServiceWith(t, user, password, TimestampBehavior{})
+}
+
+// TimestampServiceWith is TimestampService with a chosen misbehavior.
+func TimestampServiceWith(t testing.TB, user, password string, behavior TimestampBehavior) *httptest.Server {
+	t.Helper()
+
+	usages := []x509.ExtKeyUsage{x509.ExtKeyUsageTimeStamping}
+	if behavior.NoTimeStampingUsage {
+		usages = []x509.ExtKeyUsage{x509.ExtKeyUsageEmailProtection}
+	}
+
+	certificate, key := Certificate(t, "Sınama Zaman Damgası", false, usages...)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if gotUser, gotPassword, ok := r.BasicAuth(); user != "" && (!ok || gotUser != user || gotPassword != password) {
+		if behavior.WantIdentity {
+			if r.Header.Get("identity") == "" || r.Header.Get("User-Agent") != "UEKAE TSS Client" {
+				w.WriteHeader(http.StatusUnauthorized)
+
+				return
+			}
+		} else if gotUser, gotPassword, ok := r.BasicAuth(); user != "" && (!ok || gotUser != user || gotPassword != password) {
 			w.WriteHeader(http.StatusUnauthorized)
 
 			return
@@ -81,13 +113,23 @@ func TimestampService(t testing.TB, user, password string) *httptest.Server {
 			return
 		}
 
+		nonce := query.Nonce
+		if behavior.DropNonce {
+			nonce = nil
+		}
+
+		if behavior.WrongNonce {
+			nonce = big.NewInt(42)
+		}
+
 		response, err := (&timestamp.Timestamp{
 			HashAlgorithm:     query.HashAlgorithm,
 			HashedMessage:     query.HashedMessage,
 			Time:              time.Now(),
 			SerialNumber:      big.NewInt(time.Now().UnixNano()),
 			Policy:            asn1.ObjectIdentifier{1, 2, 3, 4, 1},
-			AddTSACertificate: true,
+			Nonce:             nonce,
+			AddTSACertificate: !behavior.OmitCertificate,
 		}).CreateResponse(certificate, key)
 		if err != nil {
 			t.Logf("zaman damgası üretilemedi: %v", err)
