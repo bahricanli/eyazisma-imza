@@ -15,6 +15,8 @@ Dernek portalının yazışma modülü için **imza köprüsü**: imzacının bi
 
 Uygulama CAdES-BES atar. Portal T isterse BES atılır, zaman damgasını portal ekler. Portal uzun dönemli imza (XL, A) isterse imza atılmaz ve hata gösterilir.
 
+Köprünün portalla nasıl konuştuğu için [docs/portal-sozlesmesi.md](docs/portal-sozlesmesi.md) dosyasına bakın.
+
 ## Nasıl çalışır
 
 1. Portalda yazı sayfasındaki "İmza uygulamasıyla imzala" düğmesi tek kullanımlık, 15 dakika geçerli bir imza bağlantısı üretir ve bu uygulamayı açar.
