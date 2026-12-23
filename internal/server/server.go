@@ -245,7 +245,7 @@ func (s *Server) sign(w http.ResponseWriter, r *http.Request) {
 
 	var timestamp *engine.Timestamp
 	if session.Timestamp != nil && session.Timestamp.URL != "" {
-		timestamp = &engine.Timestamp{URL: session.Timestamp.URL, User: session.Timestamp.User, Password: session.Timestamp.Password}
+		timestamp = &engine.Timestamp{URL: session.Timestamp.URL, User: session.Timestamp.User, Password: session.Timestamp.Password, Auth: session.Timestamp.Auth}
 	}
 
 	signature, reached, err := s.Engine.Sign(document, key, engine.Profile(session.Profile), timestamp)

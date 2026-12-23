@@ -54,6 +54,7 @@ func main() {
 	signFile := flag.String("sign", "", "portal olmadan sınama: bu dosyayı karttaki e-imzayla imzala ve çık")
 	output := flag.String("out", "", "--sign ile: imzanın yazılacağı dosya (varsayılan: <dosya>.imz)")
 	timestampURL := flag.String("tsa", "", "--sign ile: zaman damgası hizmetinin adresi; verilmezse imza zaman damgasız atılır")
+	privateTimestamp := flag.Bool("tsa-ozel-adres", false, "portalın verdiği zaman damgası adresinin genel olmayan bir adreste (bu bilgisayar, kapalı ağ) olmasına izin ver")
 	enableHTTPS := flag.Bool("https", false, "bu bilgisayara özel bir HTTPS sertifikası üret ve sisteme tanıt; uygulama HTTPS ile de dinler")
 	disableHTTPS := flag.Bool("no-https", false, "HTTPS sertifikasını sistemden ve bu bilgisayardan kaldır")
 	install := flag.Bool("install", false, "uygulamayı oturum açılışında arka planda başlayacak şekilde kaydet ve başlat")
@@ -133,7 +134,7 @@ func main() {
 	}
 
 	if *signFile != "" {
-		if err := signOnce(engine.Native{Driver: *driver}, *signFile, *output, *timestampURL); err != nil {
+		if err := signOnce(engine.Native{Driver: *driver, AllowPrivateTimestamp: true}, *signFile, *output, *timestampURL); err != nil {
 			fmt.Fprintln(os.Stderr, "Hata:", err)
 			os.Exit(1)
 		}
@@ -156,7 +157,7 @@ func main() {
 
 	var parameters []string
 	flag.Visit(func(option *flag.Flag) { parameters = append(parameters, "--"+option.Name) })
-	bridge := &server.Server{Parameters: parameters, Engine: engine.Native{Driver: *driver}, Portal: portal.New(), Config: settings, AllowPFX: *allowPFX, Version: version}
+	bridge := &server.Server{Parameters: parameters, Engine: engine.Native{Driver: *driver, AllowPrivateTimestamp: *privateTimestamp}, Portal: portal.New(), Config: settings, AllowPFX: *allowPFX, Version: version}
 
 	// Only this computer can reach the bridge.
 	address := fmt.Sprintf("127.0.0.1:%d", *port)

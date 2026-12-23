@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/bahricanli/eyazisma-imza/internal/cades"
 	"github.com/bahricanli/eyazisma-imza/internal/token"
@@ -32,6 +33,9 @@ type Timestamp struct {
 	URL      string
 	User     string
 	Password string
+	// Auth is cades.AuthBasic, cades.AuthKamuSM or cades.AuthNone; empty picks
+	// one from the address and whether a user is given.
+	Auth string
 }
 
 // Key is an opened signing key with its certificate.
@@ -60,6 +64,10 @@ type Engine interface {
 type Native struct {
 	// Driver is the PKCS#11 driver to use; the usual ones are tried when empty.
 	Driver string
+	// AllowPrivateTimestamp lets the time-stamp service sit on a non-public
+	// address (this computer, a closed network). Off by default: the address
+	// comes from the portal.
+	AllowPrivateTimestamp bool
 }
 
 func (e Native) OpenCard(pin string) (*Key, error) {
@@ -91,7 +99,7 @@ func (Native) OpenPFX(data []byte, password string) (*Key, error) {
 
 // Sign refuses a level it cannot reach: a weaker signature must not pass for
 // the one the portal asked for. The long-term levels are not built yet.
-func (Native) Sign(content []byte, key *Key, profile Profile, timestamp *Timestamp) ([]byte, Profile, error) {
+func (e Native) Sign(content []byte, key *Key, profile Profile, timestamp *Timestamp) ([]byte, Profile, error) {
 	options := cades.Options{}
 	reached := ProfileBES
 
@@ -102,7 +110,7 @@ func (Native) Sign(content []byte, key *Key, profile Profile, timestamp *Timesta
 			return nil, "", errors.New("Zaman damgalı imza isteniyor ama zaman damgası hizmeti tanımlı değil. İmza atılmadı.")
 		}
 
-		options.Timestamper = cades.HTTPTimestamper{URL: timestamp.URL, User: timestamp.User, Password: timestamp.Password}
+		options.Timestamper = cades.HTTPTimestamper{URL: timestamp.URL, User: timestamp.User, Password: timestamp.Password, Auth: authOf(timestamp), AllowPrivateAddresses: e.AllowPrivateTimestamp}
 		reached = ProfileT
 	default:
 		return nil, "", fmt.Errorf("Portal %s düzeyinde imza istiyor; uygulama bu düzeyde imza atamıyor. İmza atılmadı.", profile)
@@ -118,4 +126,23 @@ func (Native) Sign(content []byte, key *Key, profile Profile, timestamp *Timesta
 
 func (Native) SignDigest(digest []byte, key *Key) ([]byte, error) {
 	return cades.SignDigest(digest, key.Certificate, key.Signer, cades.Options{})
+}
+
+// authOf picks the authentication of a time-stamp service when the portal did
+// not say: Kamu SM's own scheme for its address, basic authentication when a
+// user is given, none otherwise.
+func authOf(timestamp *Timestamp) string {
+	if timestamp.Auth != "" {
+		return timestamp.Auth
+	}
+
+	if strings.Contains(strings.ToLower(timestamp.URL), "kamusm") {
+		return cades.AuthKamuSM
+	}
+
+	if timestamp.User != "" {
+		return cades.AuthBasic
+	}
+
+	return cades.AuthNone
 }

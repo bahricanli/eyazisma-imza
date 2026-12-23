@@ -36,6 +36,10 @@ type Timestamp struct {
 	URL      string `json:"url"`
 	User     string `json:"user"`
 	Password string `json:"password"`
+	// Auth is "basic", "kamusm" or "none". When the portal leaves it empty the
+	// bridge picks Kamu SM's scheme for a Kamu SM address and basic
+	// authentication otherwise, as the portal does.
+	Auth string `json:"auth"`
 }
 
 // Result is the portal's answer to a returned signature.
