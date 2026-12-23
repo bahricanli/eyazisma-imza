@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/bahricanli/eyazisma-imza/internal/cades"
 	"github.com/bahricanli/eyazisma-imza/internal/token"
@@ -28,16 +27,6 @@ const (
 	ProfileA Profile = "A"
 )
 
-// Timestamp is the time-stamp service used above level BES.
-type Timestamp struct {
-	URL      string
-	User     string
-	Password string
-	// Auth is cades.AuthBasic, cades.AuthKamuSM or cades.AuthNone; empty picks
-	// one from the address and whether a user is given.
-	Auth string
-}
-
 // Key is an opened signing key with its certificate.
 type Key struct {
 	Certificate *x509.Certificate
@@ -52,9 +41,11 @@ type Engine interface {
 	OpenCard(pin string) (*Key, error)
 	// OpenPFX opens a key from a PKCS#12 file; meant for testing.
 	OpenPFX(data []byte, password string) (*Key, error)
-	// Sign returns a CAdES signature of the level asked for that carries the
-	// content inside it, with that level; it fails rather than sign below it.
-	Sign(content []byte, key *Key, profile Profile, timestamp *Timestamp) ([]byte, Profile, error)
+	// Sign returns a CAdES-BES signature that carries the content inside it,
+	// and the level reached. A portal that asks for level T gets BES: the
+	// time stamp is added by the portal, which keeps the time-stamp account off
+	// the signer's computer. Levels above T are refused.
+	Sign(content []byte, key *Key, profile Profile) ([]byte, Profile, error)
 	// SignDigest returns a detached CAdES-BES signature over a SHA-256 digest
 	// the portal computed, such as the digest of a KEP message.
 	SignDigest(digest []byte, key *Key) ([]byte, error)
@@ -64,10 +55,6 @@ type Engine interface {
 type Native struct {
 	// Driver is the PKCS#11 driver to use; the usual ones are tried when empty.
 	Driver string
-	// AllowPrivateTimestamp lets the time-stamp service sit on a non-public
-	// address (this computer, a closed network). Off by default: the address
-	// comes from the portal.
-	AllowPrivateTimestamp bool
 }
 
 func (e Native) OpenCard(pin string) (*Key, error) {
@@ -97,21 +84,15 @@ func (Native) OpenPFX(data []byte, password string) (*Key, error) {
 	return &Key{Certificate: certificate, Signer: signer, Close: func() {}}, nil
 }
 
-// Sign refuses a level it cannot reach: a weaker signature must not pass for
-// the one the portal asked for. The long-term levels are not built yet.
-func (e Native) Sign(content []byte, key *Key, profile Profile, timestamp *Timestamp) ([]byte, Profile, error) {
+// Sign makes a CAdES-BES signature. The portal adds the time stamp (level T)
+// and the long-term levels; a level above T is refused so that a weaker
+// signature does not pass for it.
+func (e Native) Sign(content []byte, key *Key, profile Profile) ([]byte, Profile, error) {
 	options := cades.Options{}
 	reached := ProfileBES
 
 	switch profile {
-	case ProfileBES, "":
-	case ProfileT:
-		if timestamp == nil || timestamp.URL == "" {
-			return nil, "", errors.New("Zaman damgalı imza isteniyor ama zaman damgası hizmeti tanımlı değil. İmza atılmadı.")
-		}
-
-		options.Timestamper = cades.HTTPTimestamper{URL: timestamp.URL, User: timestamp.User, Password: timestamp.Password, Auth: authOf(timestamp), AllowPrivateAddresses: e.AllowPrivateTimestamp}
-		reached = ProfileT
+	case ProfileBES, ProfileT, "":
 	default:
 		return nil, "", fmt.Errorf("Portal %s düzeyinde imza istiyor; uygulama bu düzeyde imza atamıyor. İmza atılmadı.", profile)
 	}
@@ -126,23 +107,4 @@ func (e Native) Sign(content []byte, key *Key, profile Profile, timestamp *Times
 
 func (Native) SignDigest(digest []byte, key *Key) ([]byte, error) {
 	return cades.SignDigest(digest, key.Certificate, key.Signer, cades.Options{})
-}
-
-// authOf picks the authentication of a time-stamp service when the portal did
-// not say: Kamu SM's own scheme for its address, basic authentication when a
-// user is given, none otherwise.
-func authOf(timestamp *Timestamp) string {
-	if timestamp.Auth != "" {
-		return timestamp.Auth
-	}
-
-	if strings.Contains(strings.ToLower(timestamp.URL), "kamusm") {
-		return cades.AuthKamuSM
-	}
-
-	if timestamp.User != "" {
-		return cades.AuthBasic
-	}
-
-	return cades.AuthNone
 }

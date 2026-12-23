@@ -165,7 +165,6 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		"step_label":   session.StepLabel,
 		"filename":     session.Filename,
 		"profile":      session.Profile,
-		"timestamp":    session.Timestamp != nil && session.Timestamp.URL != "",
 		"expires_at":   session.ExpiresAt,
 	})
 }
@@ -243,12 +242,7 @@ func (s *Server) sign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var timestamp *engine.Timestamp
-	if session.Timestamp != nil && session.Timestamp.URL != "" {
-		timestamp = &engine.Timestamp{URL: session.Timestamp.URL, User: session.Timestamp.User, Password: session.Timestamp.Password, Auth: session.Timestamp.Auth}
-	}
-
-	signature, reached, err := s.Engine.Sign(document, key, engine.Profile(session.Profile), timestamp)
+	signature, reached, err := s.Engine.Sign(document, key, engine.Profile(session.Profile))
 	if err != nil {
 		fail(w, http.StatusUnprocessableEntity, err.Error())
 

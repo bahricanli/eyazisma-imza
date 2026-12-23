@@ -38,19 +38,10 @@ var (
 	oidECDSAWithSHA256      = asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}
 )
 
-// Timestamper returns an RFC 3161 time-stamp token over a signature value.
-type Timestamper interface {
-	Timestamp(signature []byte) ([]byte, error)
-}
-
 // Options of a signature.
 type Options struct {
 	// Chain holds the certificates of the issuers, put in the signature next to the signer's.
 	Chain []*x509.Certificate
-	// Timestamper, when set, raises the signature to level T.
-	Timestamper Timestamper
-	// Policy, when set, adds the signature-policy-identifier attribute (CAdES-EPES).
-	Policy *Policy
 	// Time is the claimed signing time; now when zero.
 	Time time.Time
 }
@@ -147,7 +138,7 @@ func sign(content, contentDigest []byte, certificate *x509.Certificate, signer c
 		signingTime = time.Now()
 	}
 
-	signedAttributes, err := signedAttributes(contentDigest, certificate, signingTime, options.Policy)
+	signedAttributes, err := signedAttributes(contentDigest, certificate, signingTime)
 	if err != nil {
 		return nil, err
 	}
@@ -175,20 +166,6 @@ func sign(content, contentDigest []byte, certificate *x509.Certificate, signer c
 		Signature:          signature,
 	}
 
-	if options.Timestamper != nil {
-		token, err := options.Timestamper.Timestamp(signature)
-		if err != nil {
-			return nil, fmt.Errorf("cades: zaman damgası alınamadı: %w", err)
-		}
-
-		unsigned, err := encodeAttributes([]attribute{{Type: oidSignatureTimeStamp, Values: []asn1.RawValue{{FullBytes: token}}}})
-		if err != nil {
-			return nil, err
-		}
-
-		info.UnsignedAttributes = asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 1, IsCompound: true, Bytes: unsigned}
-	}
-
 	var certificates []byte
 	for _, each := range append([]*x509.Certificate{certificate}, options.Chain...) {
 		certificates = append(certificates, each.Raw...)
@@ -209,7 +186,7 @@ func sign(content, contentDigest []byte, certificate *x509.Certificate, signer c
 }
 
 // signedAttributes returns the content of the SET OF signed attributes.
-func signedAttributes(contentDigest []byte, certificate *x509.Certificate, signingTime time.Time, policy *Policy) ([]byte, error) {
+func signedAttributes(contentDigest []byte, certificate *x509.Certificate, signingTime time.Time) ([]byte, error) {
 	contentType, err := asn1.Marshal(oidData)
 	if err != nil {
 		return nil, err
@@ -238,23 +215,12 @@ func signedAttributes(contentDigest []byte, certificate *x509.Certificate, signi
 		return nil, err
 	}
 
-	attributes := []attribute{
+	return encodeAttributes([]attribute{
 		{Type: oidContentType, Values: []asn1.RawValue{{FullBytes: contentType}}},
 		{Type: oidMessageDigest, Values: []asn1.RawValue{{FullBytes: messageDigest}}},
 		{Type: oidSigningTime, Values: []asn1.RawValue{{FullBytes: encodedTime}}},
 		{Type: oidSigningCertificateV2, Values: []asn1.RawValue{{FullBytes: signingCertificate}}},
-	}
-
-	if policy != nil {
-		identifier, err := policy.der()
-		if err != nil {
-			return nil, err
-		}
-
-		attributes = append(attributes, attribute{Type: oidSignaturePolicy, Values: []asn1.RawValue{{FullBytes: identifier}}})
-	}
-
-	return encodeAttributes(attributes)
+	})
 }
 
 // encodeAttributes returns the attributes encoded one after the other in the

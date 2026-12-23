@@ -53,8 +53,6 @@ func main() {
 	driver := flag.String("pkcs11", os.Getenv("EYAZISMA_IMZA_PKCS11"), "yalnız bu akıllı kart sürücüsünü (PKCS#11) kullan; boşsa bilinen yerlerdekiler denenir")
 	signFile := flag.String("sign", "", "portal olmadan sınama: bu dosyayı karttaki e-imzayla imzala ve çık")
 	output := flag.String("out", "", "--sign ile: imzanın yazılacağı dosya (varsayılan: <dosya>.imz)")
-	timestampURL := flag.String("tsa", "", "--sign ile: zaman damgası hizmetinin adresi; verilmezse imza zaman damgasız atılır")
-	privateTimestamp := flag.Bool("tsa-ozel-adres", false, "portalın verdiği zaman damgası adresinin genel olmayan bir adreste (bu bilgisayar, kapalı ağ) olmasına izin ver")
 	enableHTTPS := flag.Bool("https", false, "bu bilgisayara özel bir HTTPS sertifikası üret ve sisteme tanıt; uygulama HTTPS ile de dinler")
 	disableHTTPS := flag.Bool("no-https", false, "HTTPS sertifikasını sistemden ve bu bilgisayardan kaldır")
 	install := flag.Bool("install", false, "uygulamayı oturum açılışında arka planda başlayacak şekilde kaydet ve başlat")
@@ -134,7 +132,7 @@ func main() {
 	}
 
 	if *signFile != "" {
-		if err := signOnce(engine.Native{Driver: *driver, AllowPrivateTimestamp: true}, *signFile, *output, *timestampURL); err != nil {
+		if err := signOnce(engine.Native{Driver: *driver}, *signFile, *output); err != nil {
 			fmt.Fprintln(os.Stderr, "Hata:", err)
 			os.Exit(1)
 		}
@@ -157,7 +155,7 @@ func main() {
 
 	var parameters []string
 	flag.Visit(func(option *flag.Flag) { parameters = append(parameters, "--"+option.Name) })
-	bridge := &server.Server{Parameters: parameters, Engine: engine.Native{Driver: *driver, AllowPrivateTimestamp: *privateTimestamp}, Portal: portal.New(), Config: settings, AllowPFX: *allowPFX, Version: version}
+	bridge := &server.Server{Parameters: parameters, Engine: engine.Native{Driver: *driver}, Portal: portal.New(), Config: settings, AllowPFX: *allowPFX, Version: version}
 
 	// Only this computer can reach the bridge.
 	address := fmt.Sprintf("127.0.0.1:%d", *port)
@@ -203,7 +201,7 @@ func main() {
 }
 
 // signOnce signs a file with the card without a portal, to try a card and its driver out.
-func signOnce(signer engine.Engine, input, output, timestampURL string) error {
+func signOnce(signer engine.Engine, input, output string) error {
 	content, err := os.ReadFile(input)
 	if err != nil {
 		return err
@@ -225,12 +223,8 @@ func signOnce(signer engine.Engine, input, output, timestampURL string) error {
 	fmt.Println("Geçerlilik:", key.Certificate.NotBefore.Format("02.01.2006"), "-", key.Certificate.NotAfter.Format("02.01.2006"))
 
 	profile := engine.ProfileBES
-	var timestamp *engine.Timestamp
-	if timestampURL != "" {
-		profile, timestamp = engine.ProfileT, &engine.Timestamp{URL: timestampURL}
-	}
 
-	signature, reached, err := signer.Sign(content, key, profile, timestamp)
+	signature, reached, err := signer.Sign(content, key, profile)
 	if err != nil {
 		return err
 	}
